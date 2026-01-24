@@ -5,11 +5,8 @@ on:
     paths:
       - "posters/**"
 
-permissions:
-  contents: write   # 🔥 IMPORTANT
-
 jobs:
-  build:
+  build-index:
     runs-on: ubuntu-latest
 
     steps:
@@ -18,34 +15,25 @@ jobs:
 
       - name: Generate index.json
         run: |
-          echo "[" > index.json
+          echo "[" > posters/index.json
           first=true
-          for f in posters/*; do
+          for f in posters/*.{png,jpg,jpeg,webp}; do
+            [ -e "$f" ] || continue
             if [ "$first" = true ]; then
               first=false
             else
-              echo "," >> index.json
+              echo "," >> posters/index.json
             fi
-
             name=$(basename "$f")
-            echo "  {" >> index.json
-            echo "    \"id\": \"$name\"," >> index.json
-            echo "    \"category\": \"Festival\"," >> index.json
-            echo "    \"imagePath\": \"https://raw.githubusercontent.com/${{ github.repository }}/main/$f\"," >> index.json
-            echo "    \"createdAt\": $(date +%s)" >> index.json
-            echo "  }" >> index.json
+            ts=$(date +%s)
+            echo "  {\"title\":\"$name\",\"imagePath\":\"posters/$name\",\"createdAt\":$ts}" >> posters/index.json
           done
-          echo "]" >> index.json
+          echo "]" >> posters/index.json
 
-      - name: Commit index.json (only if changed)
+      - name: Commit index.json
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-
-          if git diff --quiet; then
-            echo "No changes to commit"
-          else
-            git add index.json
-            git commit -m "auto: update index.json"
-            git push
-          fi
+          git add posters/index.json
+          git commit -m "auto: build index.json" || echo "No changes"
+          git push
