@@ -5,31 +5,47 @@ on:
     paths:
       - "posters/**"
 
+permissions:
+  contents: write   # 🔥 IMPORTANT
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
       - name: Generate index.json
         run: |
           echo "[" > index.json
+          first=true
           for f in posters/*; do
+            if [ "$first" = true ]; then
+              first=false
+            else
+              echo "," >> index.json
+            fi
+
             name=$(basename "$f")
             echo "  {" >> index.json
             echo "    \"id\": \"$name\"," >> index.json
             echo "    \"category\": \"Festival\"," >> index.json
             echo "    \"imagePath\": \"https://raw.githubusercontent.com/${{ github.repository }}/main/$f\"," >> index.json
             echo "    \"createdAt\": $(date +%s)" >> index.json
-            echo "  }," >> index.json
+            echo "  }" >> index.json
           done
-          sed -i '$ s/,$//' index.json
           echo "]" >> index.json
 
-      - name: Commit index.json
+      - name: Commit index.json (only if changed)
         run: |
-          git config user.name "auto-bot"
-          git config user.email "bot@github.com"
-          git add index.json
-          git commit -m "auto: update index.json"
-          git push
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+
+          if git diff --quiet; then
+            echo "No changes to commit"
+          else
+            git add index.json
+            git commit -m "auto: update index.json"
+            git push
+          fi
