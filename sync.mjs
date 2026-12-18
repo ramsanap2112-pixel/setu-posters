@@ -59,8 +59,37 @@ for (const p of feed.posters) {
     startDate: p.startDate, endDate: p.endDate, active: p.active, img,
     th: fs.existsSync(path.join(SITE, th)) ? th : img });
 }
-const body = { v: 1, categories: feed.categories || [], posters: list };
-const same = JSON.stringify({ v: prev.v, categories: prev.categories, posters: prev.posters }) === JSON.stringify(body);
+/* 🎬 Videos (2026-12-18) — site/vid/<id>.mp4 + site/vth/<id>.jpg. 12 MB पेक्षा मोठा नाही, फक्त mp4. */
+const vids = [];
+fs.mkdirSync(path.join(SITE, "vid"), { recursive: true });
+fs.mkdirSync(path.join(SITE, "vth"), { recursive: true });
+for (const v of (Array.isArray(feed.videos) ? feed.videos : [])) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(v.id)) continue;
+  const file = `vid/${v.id}.mp4`;
+  if (!fs.existsSync(path.join(SITE, file))) {
+    try {
+      const buf = Buffer.from(await (await get(v.videoUrl)).arrayBuffer());
+      if (!buf.length || buf.length > 12 * 1024 * 1024) throw new Error("size " + buf.length);
+      if (buf.toString("ascii", 4, 8) !== "ftyp") throw new Error("not mp4");
+      fs.writeFileSync(path.join(SITE, file), buf);
+      added++;
+    } catch (e) { console.warn("skip video", v.id, e.message); failed++; continue; }
+  }
+  const th = `vth/${v.id}.jpg`;
+  if (!fs.existsSync(path.join(SITE, th)) && v.thumbUrl) {
+    try {
+      const tb = Buffer.from(await (await get(v.thumbUrl)).arrayBuffer());
+      await sharp(tb).resize({ width: 360, withoutEnlargement: true }).jpeg({ quality: 72, mozjpeg: true }).toFile(path.join(SITE, th));
+    } catch (e) { console.warn("vthumb", v.id, e.message); }
+  }
+  vids.push({ id: v.id, title: v.title, category: v.category, createdAt: v.createdAt,
+    startDate: v.startDate, endDate: v.endDate, active: v.active, file,
+    th: fs.existsSync(path.join(SITE, th)) ? th : "", dur: v.dur || 0, w: v.w || 0, h: v.h || 0,
+    kb: Math.ceil(fs.statSync(path.join(SITE, file)).size / 1024) });
+}
+
+const body = { v: 1, categories: feed.categories || [], posters: list, videos: vids };
+const same = JSON.stringify({ v: prev.v, categories: prev.categories, posters: prev.posters, videos: prev.videos || [] }) === JSON.stringify(body);
 if (!same) fs.writeFileSync(prevPath, JSON.stringify({ ...body, builtAt: Date.now() }));
-console.log(`posters=${list.length} added=${added} failed=${failed} changed=${!same}`);
+console.log(`posters=${list.length} videos=${vids.length} added=${added} failed=${failed} changed=${!same}`);
 out("changed", same ? "false" : "true");
