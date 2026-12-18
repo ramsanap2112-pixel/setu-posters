@@ -26,13 +26,21 @@ jobs:
       - run: npm install --no-audit --no-fund
       - id: s
         run: node sync.mjs
+      - id: live
+        name: Is GitHub Pages copy older than repo?
+        run: |
+          live=$(curl -s "https://ramsanap2112-pixel.github.io/setu-posters/posters.json?x=$RANDOM" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).builtAt||0)}catch(e){console.log(0)}})')
+          repo=$(node -e 'console.log(require("./site/posters.json").builtAt||0)')
+          echo "live=$live repo=$repo"
+          if [ "$live" != "$repo" ]; then echo "stale=true" >> $GITHUB_OUTPUT; fi
       - name: Commit new posters
         if: steps.s.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site
-          git commit -m "sync posters" && git push
+          git commit -m "sync posters"
+          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && break; sleep 5; done
       - name: Keep schedule alive (GitHub disables cron after 60 idle days)
         if: steps.s.outputs.changed != 'true'
         run: |
@@ -44,10 +52,10 @@ jobs:
             git add site/keepalive.txt && git commit -m "keepalive" && git push
           fi
       - uses: actions/configure-pages@v5
-        if: steps.s.outputs.changed == 'true' || github.event_name != 'schedule'
+        if: steps.s.outputs.changed == 'true' || steps.live.outputs.stale == 'true' || github.event_name != 'schedule'
       - uses: actions/upload-pages-artifact@v3
-        if: steps.s.outputs.changed == 'true' || github.event_name != 'schedule'
+        if: steps.s.outputs.changed == 'true' || steps.live.outputs.stale == 'true' || github.event_name != 'schedule'
         with:
           path: site
       - uses: actions/deploy-pages@v4
-        if: steps.s.outputs.changed == 'true' || github.event_name != 'schedule'
+        if: steps.s.outputs.changed == 'true' || steps.live.outputs.stale == 'true' || github.event_name != 'schedule'
