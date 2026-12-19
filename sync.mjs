@@ -56,7 +56,7 @@ for (const p of feed.posters) {
     } catch (e) { console.warn("thumb", p.id, e.message); }
   }
   list.push({ id: p.id, title: p.title, category: p.category, createdAt: p.createdAt,
-    startDate: p.startDate, endDate: p.endDate, active: p.active, img,
+    startDate: p.startDate, endDate: p.endDate, active: p.active, img, ...(p.group ? { group: p.group } : {}),
     th: fs.existsSync(path.join(SITE, th)) ? th : img });
 }
 /* 🎬 Videos (2026-12-18) — site/vid/<id>.mp4 + site/vth/<id>.jpg. 12 MB पेक्षा मोठा नाही, फक्त mp4. */
@@ -83,7 +83,7 @@ for (const v of (Array.isArray(feed.videos) ? feed.videos : [])) {
     } catch (e) { console.warn("vthumb", v.id, e.message); }
   }
   vids.push({ id: v.id, title: v.title, category: v.category, createdAt: v.createdAt,
-    startDate: v.startDate, endDate: v.endDate, active: v.active, file,
+    startDate: v.startDate, endDate: v.endDate, active: v.active, file, ...(v.group ? { group: v.group } : {}),
     th: fs.existsSync(path.join(SITE, th)) ? th : "", dur: v.dur || 0, w: v.w || 0, h: v.h || 0,
     kb: Math.ceil(fs.statSync(path.join(SITE, file)).size / 1024) });
 }
