@@ -1,6 +1,6 @@
 // 🖼️ SETU poster sync — Firebase (admin uploads) → GitHub Pages (केंद्रांना Firestore reads 0).
 // GitHub Action दर ~10 मिनिटांनी चालवते. नवीन चित्रं site/img मध्ये, thumbnail site/th मध्ये, यादी site/posters.json.
-// जुनी चित्रं कधीच काढत नाही.
+// जुनी चित्रं ठेवतो — फक्त Firebase मधून कायमचे गेलेले Festival posters (सणानंतर 2 दिवस) ची चित्रं काढतो (2026-12-26).
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
@@ -88,8 +88,25 @@ for (const v of (Array.isArray(feed.videos) ? feed.videos : [])) {
     kb: Math.ceil(fs.statSync(path.join(SITE, file)).size / 1024) });
 }
 
+/* 🧹 2026-12-26: Firebase ने कायमचे काढलेले Festival posters (functions posterFestCleanup) — त्यांची
+   site/img + site/th चित्रं पण काढा, म्हणजे Pages ची जागा वाढत नाही. सुरक्षितता: फक्त मागच्या यादीत
+   Festival category असलेले आणि आता feed मध्ये नसलेले; feed रिकामा/तुटका वाटला किंवा एकदम खूप जात असतील तर काहीच नाही. */
+let pruned = 0;
+{
+  const now = new Set(feed.posters.map(p => p.id));
+  const gone = (prev.posters || []).filter(p => !now.has(p.id) && /festival|सण|उत्सव/i.test(String(p.category || "")));
+  const safe = feed.posters.length >= 20 && gone.length <= Math.max(50, Math.floor((prev.posters || []).length * 0.6));
+  if (gone.length && !safe) console.warn("prune skipped (safety)", gone.length, feed.posters.length);
+  if (safe) for (const p of gone) {
+    for (const rel of [p.img, p.th]) {
+      if (!rel || !/^(img|th)\/[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp)$/.test(rel)) continue;
+      const fp = path.join(SITE, rel);
+      if (fs.existsSync(fp)) { fs.unlinkSync(fp); pruned++; }
+    }
+  }
+}
 const body = { v: 1, categories: feed.categories || [], posters: list, videos: vids };
 const same = JSON.stringify({ v: prev.v, categories: prev.categories, posters: prev.posters, videos: prev.videos || [] }) === JSON.stringify(body);
 if (!same) fs.writeFileSync(prevPath, JSON.stringify({ ...body, builtAt: Date.now() }));
-console.log(`posters=${list.length} videos=${vids.length} added=${added} failed=${failed} changed=${!same}`);
+console.log(`posters=${list.length} videos=${vids.length} added=${added} failed=${failed} pruned=${pruned} changed=${!same}`);
 out("changed", same ? "false" : "true");
