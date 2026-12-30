@@ -57,5 +57,12 @@ jobs:
         if: steps.s.outputs.changed == 'true' || steps.live.outputs.stale == 'true' || github.event_name != 'schedule'
         with:
           path: site
+      # GitHub कधी कधी upload झालेला artifact लगेच शोधू शकत नाही ("No artifacts named github-pages") — 40 सेकंदांनी पुन्हा
       - uses: actions/deploy-pages@v4
+        id: d1
+        continue-on-error: true
         if: steps.s.outputs.changed == 'true' || steps.live.outputs.stale == 'true' || github.event_name != 'schedule'
+      - if: steps.d1.outcome == 'failure'
+        run: sleep 40
+      - uses: actions/deploy-pages@v4
+        if: steps.d1.outcome == 'failure'
